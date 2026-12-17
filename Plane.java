@@ -15,6 +15,10 @@ class Plane
     boolean hasTarget;
     Color color;
     double speed = 1.4;
+    // fuel is only used in level 4. fuelLeft counts down one per frame
+    boolean hasFuel = false;
+    int fuelLeft = 0;
+    int fuelMax = 0;
 
     public Plane(double startX, double startY, double startVx, double startVy)
     {
@@ -37,8 +41,25 @@ class Plane
         color = colors[r.nextInt(6)]; //picking random color out of these colors
     }
 
+    public void giveFuel(int frames)
+    {
+        hasFuel = true;
+        fuelLeft = frames;
+        fuelMax = frames;
+    }
+
+    public boolean outOfFuel()
+    {
+        return hasFuel && fuelLeft <= 0;
+    }
+
     public void update() 
     {
+        if (hasFuel)
+        {
+            fuelLeft = fuelLeft - 1;
+        }
+
         // if player clicked somewhere, move toward that spot
         if (hasTarget) 
         {
@@ -141,6 +162,25 @@ class Plane
             g2.fillRect(cx - 1, cy + 9, 2, 3);
             g2.setColor(Color.BLACK);
             g2.fillRect(cx - 1, cy - 8, 2, 3);
+        }
+
+        // fuel bar above the plane - green, then yellow, then blinking red when low
+        if (hasFuel)
+        {
+            double fuelPart = Math.max(0, (double) fuelLeft / fuelMax);
+            g2.setColor(Color.BLACK);
+            g2.fillRect(cx - 13, cy - 21, 26, 6);
+            if (fuelPart > 0.5)
+            {
+                g2.setColor(new Color(80, 230, 120));
+            } else if (fuelPart > 0.25) {
+                g2.setColor(new Color(255, 230, 80));
+            } else if ((fuelLeft / 10) % 2 == 0) {
+                g2.setColor(new Color(255, 60, 60));
+            } else {
+                g2.setColor(new Color(120, 20, 20));
+            }
+            g2.fillRect(cx - 12, cy - 20, (int) (24 * fuelPart), 4);
         }
     }
 }
