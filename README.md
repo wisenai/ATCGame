@@ -11,7 +11,8 @@ A 2D air traffic control game built in Java + Swing.
 - Land planes by lining them up with a runway end and flying along it.
 - **Level 1:** one runway. Survive 30 seconds.
 - **Level 2:** bigger map, diagonal runway, plus birds, storm clouds and tornados.
-- **Level 3:** shifting wind pushes every plane.
+- **Level 3:** shifting wind pushes every plane. Survive 30 seconds.
+- **Level 4:** every plane has limited fuel (bar above it). Land it before the tank runs dry or it crashes.
 - Game over after 6 crashes.
 
 ## Run it

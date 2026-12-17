@@ -44,9 +44,8 @@ public class ATCGame extends JPanel
     int obstacleSpawnCounter = 0;
     boolean gameOver = false;
     boolean levelComplete = false;
-    // how many seconds you play before the level ends
-    int level1TimeGoal = 30;
-    int level2TimeGoal = 30;
+    // how many seconds you play before each level ends (index = level, 0 = no goal, play until 6 crashes)
+    int[] levelTimeGoals = {0, 30, 30, 30, 0};
 
     // wind for level 3 - pushes every plane a tiny bit each frame
     // it slowly changes direction by moving toward a new target vector
@@ -57,13 +56,17 @@ public class ATCGame extends JPanel
     double windPower = 0.35;
     int windShiftCounter = 0;
 
+    // fuel for level 4 - every plane gets 25-35 seconds of fuel and crashes when it runs out
+    int minFuelFrames = 1500;
+    int extraFuelFrames = 600;
+
     //random number generator to spawn plane generation 
     Random rand = new Random();
 
     public void setupLevel(int gameLevel)
     {
         level = gameLevel;
-        if (level == 2 || level == 3)
+        if (level >= 2)
         {
             width = 1104;
             height = 736;
@@ -95,13 +98,13 @@ public class ATCGame extends JPanel
             angDirY = 0;
         }
 
-        // wind starts at a random angle in level 3
+        // wind starts at a random angle in level 3 and up
         windX = 0;
         windY = 0;
         windTargetX = 0;
         windTargetY = 0;
         windShiftCounter = 0;
-        if (level == 3)
+        if (level >= 3)
         {
             double startAngle = rand.nextDouble() * 2 * Math.PI;
             windX = Math.cos(startAngle) * windPower;
@@ -150,12 +153,7 @@ public class ATCGame extends JPanel
     {
         if (levelComplete)
         {
-            if (level == 1)
-            {
-                startLevel2();
-            } else if (level == 2) {
-                startLevel3();
-            }
+            startLevel(level + 1);
             return;
         }
 
@@ -211,26 +209,14 @@ public class ATCGame extends JPanel
         obstacleSpawnCounter = 0;
     }
 
-    public void startLevel2()
+    public void startLevel(int newLevel)
     {
-        setupLevel(2);
+        setupLevel(newLevel);
         resetGame();
         JFrame frame = (JFrame) SwingUtilities.getWindowAncestor(this);
         if (frame != null)
         {
-            frame.setTitle("ATC - Level 2");
-            frame.pack();
-        }
-    }
-
-    public void startLevel3()
-    {
-        setupLevel(3);
-        resetGame();
-        JFrame frame = (JFrame) SwingUtilities.getWindowAncestor(this);
-        if (frame != null)
-        {
-            frame.setTitle("ATC - Level 3");
+            frame.setTitle("ATC - Level " + newLevel);
             frame.pack();
         }
     }
@@ -270,8 +256,13 @@ public class ATCGame extends JPanel
             startY = 40 + rand.nextInt(height - 80);
             startVx = speed;
         }
+        Plane newPlane = new Plane(startX, startY, startVx, startVy);
+        if (level >= 4)
+        {
+            newPlane.giveFuel(minFuelFrames + rand.nextInt(extraFuelFrames));
+        }
         //add new plane to array list
-        planes.add(new Plane(startX, startY, startVx, startVy));
+        planes.add(newPlane);
     }
 
     public void updateGame() 
@@ -290,8 +281,8 @@ public class ATCGame extends JPanel
             score = score + 15;
         }
 
-        // level 3 wind shift - pick a new target every 4 seconds, drift toward it
-        if (level == 3)
+        // level 3+ wind shift - pick a new target every 4 seconds, drift toward it
+        if (level >= 3)
         {
             windShiftCounter = windShiftCounter + 1;
             if (windShiftCounter >= 240)
@@ -354,7 +345,7 @@ public class ATCGame extends JPanel
             p.speed = 1.4 + secondsPlayed * 0.01;
             p.update();
 
-            // wind pushes the plane a little each frame (only level 3)
+            // wind pushes the plane a little each frame (only level 3+)
             p.x = p.x + windX;
             p.y = p.y + windY;
 
@@ -370,8 +361,8 @@ public class ATCGame extends JPanel
                 landed = true;
             }
 
-            // level 2 and 3 - land on angled runway at either end, moving along it
-            if (level == 2 || level == 3)
+            // level 2+ - land on angled runway at either end, moving along it
+            if (level >= 2)
             {
                 double dx1 = p.x - angX1;
                 double dy1 = p.y - angY1;
@@ -399,6 +390,22 @@ public class ATCGame extends JPanel
                 booms.add(new Boom((int) p.x, (int) p.y, true));
                 score = score + 150;
                 landedCount = landedCount + 1;
+            }
+            // level 4 - out of fuel counts as a crash
+            else if (p.outOfFuel())
+            {
+                planesToRemove.add(p);
+                booms.add(new Boom((int) p.x, (int) p.y, false));
+                crashedCount = crashedCount + 1;
+                score = score - 200;
+                if (score < 0)
+                {
+                    score = 0;
+                }
+                if (crashedCount >= 6)
+                {
+                    gameOver = true;
+                }
             }
              //remove plane, but it goes off the screen. remove 25 from score 
             if (p.x < -40 || p.x > width + 40 || p.y < -40 || p.y > height + 40) 
@@ -435,13 +442,9 @@ public class ATCGame extends JPanel
             booms.remove(boomsToRemove.get(i));
         }
 
-        // beat level 1 by surviving 1 minute
-        if (level == 1 && secondsPlayed >= level1TimeGoal)
-        {
-            levelComplete = true;
-        }
-        // beat level 2 by surviving another minute
-        if (level == 2 && secondsPlayed >= level2TimeGoal)
+        // beat a level by surviving its time goal (last level has no goal)
+        int timeGoal = levelTimeGoals[level];
+        if (!gameOver && timeGoal > 0 && secondsPlayed >= timeGoal)
         {
             levelComplete = true;
         }
@@ -616,8 +619,8 @@ public class ATCGame extends JPanel
         g2.fillRect(runwayRight - 24, runwayY + 10, 18, 3);
         g2.fillRect(runwayRight - 24, runwayY + 17, 18, 3);
 
-        // angled runway shows in level 2 and level 3
-        if (level == 2 || level == 3)
+        // angled runway shows in level 2 and up
+        if (level >= 2)
         {
             int midX = (angX1 + angX2) / 2;
             int midY = (angY1 + angY2) / 2;
@@ -702,11 +705,9 @@ public class ATCGame extends JPanel
         g2.setFont(new Font("Monospaced", Font.BOLD, 20));
         g2.drawString("LV " + level, 12, 24);
         g2.drawString("SCORE " + score, 70, 24);
-        if (level == 1)
+        if (levelTimeGoals[level] > 0)
         {
-            g2.drawString("TIME " + secondsPlayed + "/" + level1TimeGoal, 230, 24);
-        } else if (level == 2) {
-            g2.drawString("TIME " + secondsPlayed + "/" + level2TimeGoal, 230, 24);
+            g2.drawString("TIME " + secondsPlayed + "/" + levelTimeGoals[level], 230, 24);
         } else {
             g2.drawString("TIME " + secondsPlayed, 230, 24);
         }
@@ -714,8 +715,8 @@ public class ATCGame extends JPanel
         g2.drawString("CRASHED " + crashedCount + "/6", 550, 24);
         g2.drawString("PLANES " + planes.size(), 770, 24);
 
-        // wind arrow in the corner (level 3 only) - points where wind is blowing
-        if (level == 3)
+        // wind arrow in the corner (level 3+) - points where wind is blowing
+        if (level >= 3)
         {
             int wx = width - 80;
             int wy = 18;
@@ -747,8 +748,10 @@ public class ATCGame extends JPanel
             g2.setColor(Color.WHITE);
         } else 
         {
-            if (level == 3)
+            if (level == 4)
             {
+                instructions = "LAND LOW-FUEL PLANES FIRST - EMPTY TANK = CRASH";
+            } else if (level == 3) {
                 instructions = "WATCH THE WIND - IT PUSHES PLANES OFF COURSE";
             } else if (level == 2) {
                 instructions = "LAND SIDEWAYS ON MAIN RUNWAY OR ALONG THE ANGLED RUNWAY";
@@ -771,8 +774,10 @@ public class ATCGame extends JPanel
             if (level == 1)
             {
                 g2.drawString("click to start level 2", width / 2 - 130, height / 2 + 40);
-            } else {
+            } else if (level == 2) {
                 g2.drawString("click to start level 3 (wind)", width / 2 - 180, height / 2 + 40);
+            } else {
+                g2.drawString("click to start level 4 (fuel)", width / 2 - 180, height / 2 + 40);
             }
         }
 
